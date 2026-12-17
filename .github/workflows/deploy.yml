@@ -1,0 +1,47 @@
+# main に変更が入るたびに、アプリを GitHub Pages に公開する
+name: GitHub Pages に公開
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # Actions の画面から手動でも実行できる
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 公開が重なったときは、あとから来たものだけ実行する
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: コードを取得
+        uses: actions/checkout@v4
+
+      - name: JavaScript の書き間違いチェック
+        run: node --check app.js
+
+      - name: 公開するファイルだけを集める
+        run: |
+          mkdir _site
+          cp index.html style.css app.js _site/
+
+      - name: Pages の設定
+        uses: actions/configure-pages@v5
+
+      - name: ファイルをアップロード
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: 公開
+        id: deployment
+        uses: actions/deploy-pages@v4
