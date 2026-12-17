@@ -1,0 +1,309 @@
+アプリのコード（基本バージョン）
+const STORAGE_KEY = "imHungryData";
+
+let data = {
+  foods: [],
+  points: 0,
+  nickname: "ゲスト",
+  shopping: [],
+  recipes: []
+};
+
+try {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    data = { ...data, ...JSON.parse(saved) };
+  }
+} catch (error) {
+  console.log("保存データを読み込めませんでした。");
+}
+
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+const main = document.getElementById("main-content");
+
+function showPage(page) {
+  if (page === "home") showHome();
+  if (page === "foods") showFoods();
+  if (page === "points") showPoints();
+  if (page === "notices") showNotices();
+  if (page === "settings") showSettings();
+}
+
+function showHome() {
+  main.innerHTML = `
+    <section class="panel">
+      <h2>こんにちは、${escapeHTML(data.nickname)}さん！</h2>
+      <p>今日もおうちの食材を大切に使おう！</p>
+      <div class="fridge" onclick="showFoods()">
+        <div class="fridge-handle"></div>
+        <h2>冷蔵庫</h2>
+        <p>タップして中を見る</p>
+      </div>
+      <p>登録している食材：${data.foods.length}個</p>
+      <p>現在のポイント：${data.points} pt</p>
+      <button onclick="showFoods()">食材を確認する</button>
+      <button onclick="showNotices()">お知らせを見る</button>
+    </section>
+  `;
+}
+
+function showFoods() {
+  main.innerHTML = `
+    <section class="panel">
+      <h2>🥬 食材一覧</h2>
+      <button onclick="showAddFood()">＋ 食材を登録する</button>
+      <div id="food-list"></div>
+    </section>
+  `;
+  renderFoodList();
+}
+
+function showAddFood(index = -1) {
+  const food = index >= 0 ? data.foods[index] : {
+    name: "", quantity: "1個", bestBefore: "", useBy: ""
+  };
+
+  main.innerHTML = `
+    <section class="panel">
+      <h2>${index >= 0 ? "食材を編集" : "食材を登録"}</h2>
+      <label>食材の名前</label>
+      <input id="food-name" value="${escapeHTML(food.name)}" placeholder="例：たまご">
+      <label>数量</label>
+      <input id="food-quantity" value="${escapeHTML(food.quantity)}" placeholder="例：3個">
+      <label>賞味期限</label>
+      <input id="food-best" type="date" value="${food.bestBefore || ""}">
+      <label>消費期限</label>
+      <input id="food-use" type="date" value="${food.useBy || ""}">
+      <button onclick="saveFood(${index})">保存する</button>
+      <button class="secondary" onclick="showFoods()">戻る</button>
+    </section>
+  `;
+}
+
+function saveFood(index) {
+  const name = document.getElementById("food-name").value.trim();
+  const quantity = document.getElementById("food-quantity").value.trim();
+
+  if (!name) {
+    alert("食材の名前を入力してね！");
+    return;
+  }
+
+  const food = {
+    name,
+    quantity: quantity || "1個",
+    bestBefore: document.getElementById("food-best").value,
+    useBy: document.getElementById("food-use").value
+  };
+
+  if (index >= 0) {
+    data.foods[index] = food;
+  } else {
+    data.foods.push(food);
+  }
+
+  saveData();
+  showFoods();
+}
+
+function renderFoodList() {
+  const list = document.getElementById("food-list");
+
+  if (!data.foods.length) {
+    list.innerHTML = "<p>まだ食材が登録されていないよ。</p>";
+    return;
+  }
+
+  list.innerHTML = data.foods.map((food, index) => `
+    <div class="food-card">
+      <h3>${escapeHTML(food.name)}</h3>
+      <p>数量：${escapeHTML(food.quantity)}</p>
+      <p>賞味期限：${food.bestBefore || "未設定"}</p>
+      <p>消費期限：${food.useBy || "未設定"}</p>
+      <button onclick="showAddFood(${index})">編集</button>
+      <button class="secondary" onclick="deleteFood(${index})">削除</button>
+    </div>
+  `).join("");
+}
+
+function deleteFood(index) {
+  if (!confirm("この食材を削除する？")) return;
+  data.foods.splice(index, 1);
+  saveData();
+  showFoods();
+}
+
+function getExpiringFoods() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  return data.foods.filter(food => {
+    const date = food.useBy || food.bestBefore;
+    if (!date) return false;
+
+    const expiry = new Date(date + "T00:00:00");
+    const days = Math.ceil((expiry - today) / 86400000);
+    return days >= 0 && days <= 7;
+  });
+}
+
+function showNotices() {
+  const foods = getExpiringFoods();
+
+  main.innerHTML = `
+    <section class="panel">
+      <h2>🔔 お知らせ</h2>
+      ${
+        foods.length
+          ? foods.map(food => `
+              <div class="food-card">
+                <strong>${escapeHTML(food.name)}</strong>
+                <p>期限が近づいているよ。早めに使おう！</p>
+              </div>
+            `).join("")
+          : "<p>今のところ、7日以内に期限が来る食材はないよ！</p>"
+      }
+    </section>
+  `;
+}
+
+function showPoints() {
+  main.innerHTML = `
+    <section class="panel">
+      <h2>⭐ ポイント</h2>
+      <h1>${data.points} pt</h1>
+      <p>レシピを作るとポイントがもらえるよ！</p>
+      <button onclick="showRecipes()">レシピを見る</button>
+    </section>
+  `;
+}
+
+function showRecipes() {
+  const recipes = [
+    {
+      name: "たまご焼き",
+      difficulty: "かんたん",
+      points: 50,
+      ingredients: "卵2個、砂糖小さじ1、塩少々",
+      steps: [
+        "卵をボウルに割り入れる。",
+        "砂糖と塩を加えてよく混ぜる。",
+        "フライパンを弱めの中火で温める。",
+        "卵液を少し流し入れ、半熟になったら端から巻く。",
+        "残りの卵液も少しずつ加え、巻きながら焼く。",
+        "火が通ったら皿に移し、食べやすく切る。"
+      ]
+    },
+    {
+      name: "野菜炒め",
+      difficulty: "ふつう",
+      points: 100,
+      ingredients: "キャベツ100g、にんじん1/3本、油小さじ1、塩こしょう少々",
+      steps: [
+        "キャベツを食べやすい大きさに切る。",
+        "にんじんを薄切りにする。",
+        "フライパンに油を入れて中火で温める。",
+        "にんじんを入れて炒める。",
+        "キャベツを加えて、しんなりするまで炒める。",
+        "塩こしょうで味を整える。"
+      ]
+    }
+  ];
+
+  main.innerHTML = `
+    <section class="panel">
+      <h2>🍳 レシピ</h2>
+      ${recipes.map((recipe, index) => `
+        <div class="food-card">
+          <h3>${recipe.name}</h3>
+          <p>難易度：${recipe.difficulty}</p>
+          <p>獲得ポイント：${recipe.points} pt</p>
+          <button onclick="showRecipeDetail(${index})">作り方を見る</button>
+        </div>
+      `).join("")}
+      <button class="secondary" onclick="showPoints()">戻る</button>
+    </section>
+  `;
+
+  window.recipeData = recipes;
+}
+
+function showRecipeDetail(index) {
+  const recipe = window.recipeData[index];
+
+  main.innerHTML = `
+    <section class="panel">
+      <h2>${recipe.name}</h2>
+      <h3>材料</h3>
+      <p>${recipe.ingredients}</p>
+      <h3>作り方</h3>
+      <ol>${recipe.steps.map(step => `<li>${step}</li>`).join("")}</ol>
+      <button onclick="completeRecipe(${index})">作った！</button>
+      <button class="secondary" onclick="showRecipes()">戻る</button>
+    </section>
+  `;
+}
+
+function completeRecipe(index) {
+  const recipe = window.recipeData[index];
+  data.points += recipe.points;
+  saveData();
+  alert(`${recipe.points}ポイント獲得！`);
+  showPoints();
+}
+
+function showSettings() {
+  main.innerHTML = `
+    <section class="panel">
+      <h2>⚙️ 設定</h2>
+      <label>ニックネーム</label>
+      <input id="nickname" value="${escapeHTML(data.nickname)}">
+      <button onclick="saveNickname()">保存する</button>
+      <button class="secondary" onclick="exportData()">データを書き出す</button>
+    </section>
+  `;
+}
+
+function saveNickname() {
+  const nickname = document.getElementById("nickname").value.trim();
+  if (!nickname) {
+    alert("ニックネームを入力してね！");
+    return;
+  }
+  data.nickname = nickname;
+  saveData();
+  showSettings();
+}
+
+function exportData() {
+  const blob = new Blob(
+    [JSON.stringify(data, null, 2)],
+    { type: "application/json" }
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "im-hungry-data.json";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+document.querySelectorAll("#navigation button").forEach(button => {
+  button.addEventListener("click", () => showPage(button.dataset.page));
+});
+
+showPage("home");
+
